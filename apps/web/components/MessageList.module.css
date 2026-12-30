@@ -1,0 +1,123 @@
+.wrapper {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.scroller {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3) var(--space-1);
+  border-radius: var(--radius-control);
+}
+
+.scroller:focus-visible {
+  outline-offset: -2px;
+}
+
+/* margin-top: auto keeps a short conversation next to the composer. */
+.list {
+  display: flex;
+  flex-direction: column;
+  margin-top: auto;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: var(--space-4);
+}
+
+.item:first-child {
+  margin-top: 0;
+}
+
+.grouped {
+  margin-top: var(--space-1);
+}
+
+.own {
+  align-items: flex-end;
+}
+
+.meta {
+  display: flex;
+  gap: var(--space-2);
+  max-width: 100%;
+  margin-bottom: var(--space-1);
+  padding: 0 var(--space-1);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.author {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bubble {
+  max-width: min(85%, 52ch);
+  padding: var(--space-2) 14px;
+  border-radius: var(--radius-bubble);
+  background: var(--surface-raised);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.grouped .bubble {
+  border-top-left-radius: var(--radius-joined);
+}
+
+.own .bubble {
+  background: var(--accent);
+  color: #fff;
+}
+
+.own.grouped .bubble {
+  border-top-left-radius: var(--radius-bubble);
+  border-top-right-radius: var(--radius-joined);
+}
+
+.empty {
+  margin: auto;
+  text-align: center;
+}
+
+.empty h2 {
+  font-size: 1.125rem;
+}
+
+.empty p {
+  color: var(--text-muted);
+}
+
+.jump {
+  position: absolute;
+  bottom: var(--space-3);
+  left: 50%;
+  visibility: hidden;
+  opacity: 0;
+  transform: translate(-50%, var(--distance-enter));
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out),
+    visibility var(--duration-fast);
+}
+
+.jump[data-visible="true"] {
+  visibility: visible;
+  opacity: 1;
+  transform: translate(-50%, 0);
+}

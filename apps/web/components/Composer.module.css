@@ -1,0 +1,28 @@
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.form {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* Fixed width: the label changes while sending and must not move the field. */
+.send {
+  flex: none;
+  width: 96px;
+}
+
+.error {
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+
+.counter {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

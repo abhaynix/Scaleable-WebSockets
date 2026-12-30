@@ -1,0 +1,47 @@
+.skeleton {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-1);
+}
+
+.skeleton span {
+  width: 62%;
+  height: 40px;
+  border-radius: var(--radius-bubble);
+  background: var(--surface-raised);
+  animation: pulse 1.2s linear infinite alternate;
+}
+
+.skeleton span:nth-child(2) {
+  align-self: flex-end;
+  width: 44%;
+}
+
+.skeleton span:nth-child(3) {
+  width: 52%;
+}
+
+.error {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton span {
+    animation: none;
+  }
+}
