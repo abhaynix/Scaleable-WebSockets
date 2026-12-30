@@ -27,10 +27,16 @@ services:
       context: .
       target: web
     restart: unless-stopped
+    networks:
+      default:
+        aliases: [relaychat-web]
 
   server:
     <<: *server
     restart: unless-stopped
+    networks:
+      default:
+        aliases: [relaychat-server]
     deploy:
       replicas: ${SERVER_REPLICAS:-2}
     depends_on:
