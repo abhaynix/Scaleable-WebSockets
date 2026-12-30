@@ -9,11 +9,15 @@ export interface ChatMessage {
   createdAt: string;
 }
 
+type HistoryState = "loading" | "ready" | "error";
+
 interface ISocketContext {
   /** Resolves to an error text, or null when the message was accepted. */
   sendMessage: (username: string, text: string) => Promise<string | null>;
   messages: ChatMessage[];
   connected: boolean;
+  history: HistoryState;
+  retryHistory: () => void;
 }
 
 // Empty in production: the browser connects to the same domain through the proxy.
@@ -40,6 +44,25 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   const socketRef = useRef<Socket | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [connected, setConnected] = useState(false);
+  const [history, setHistory] = useState<HistoryState>("loading");
+
+  const loadHistory = useCallback(async () => {
+    const socket = socketRef.current;
+    if (!socket?.connected) return;
+    setHistory((state) => (state === "error" ? "loading" : state));
+    try {
+      const res = (await socket.timeout(10000).emitWithAck("event:history")) as {
+        ok: boolean;
+        messages?: ChatMessage[];
+      };
+      if (!res.ok || !res.messages) return setHistory("error");
+      const loaded = res.messages;
+      setMessages((prev) => merge(prev, loaded));
+      setHistory("ready");
+    } catch {
+      setHistory("error");
+    }
+  }, []);
 
   useEffect(() => {
     const options = { transports: ["websocket"] };
@@ -49,12 +72,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
     // Runs on every (re)connect, so messages missed while offline are loaded.
     socket.on("connect", () => {
       setConnected(true);
-      socket.emit("event:history", (res: { ok: boolean; messages?: ChatMessage[] }) => {
-        if (res.ok && res.messages) {
-          const history = res.messages;
-          setMessages((prev) => merge(prev, history));
-        }
-      });
+      void loadHistory();
     });
     socket.on("disconnect", () => setConnected(false));
     socket.on("message", (raw: string) => {
@@ -67,7 +85,7 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, []);
+  }, [loadHistory]);
 
   const sendMessage = useCallback<ISocketContext["sendMessage"]>(async (username, text) => {
     const socket = socketRef.current;
@@ -86,7 +104,9 @@ export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
   }, []);
 
   return (
-    <SocketContext.Provider value={{ sendMessage, messages, connected }}>
+    <SocketContext.Provider
+      value={{ sendMessage, messages, connected, history, retryHistory: loadHistory }}
+    >
       {children}
     </SocketContext.Provider>
   );

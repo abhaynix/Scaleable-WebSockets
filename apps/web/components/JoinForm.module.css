@@ -1,0 +1,38 @@
+.join {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: min(100%, 340px);
+  margin: auto;
+  padding: var(--space-4) 0;
+}
+
+.join > * {
+  animation-delay: calc(var(--step) * var(--duration-stagger));
+}
+
+.join h2 {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.join p {
+  margin-top: var(--space-2);
+  color: var(--text-muted);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.field label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.submit {
+  width: 100%;
+}

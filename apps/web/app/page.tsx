@@ -1,32 +1,33 @@
 "use client";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { Button } from "../components/Button";
+import { Composer } from "../components/Composer";
+import { HistoryError, HistorySkeleton } from "../components/HistoryStatus";
+import { JoinForm } from "../components/JoinForm";
+import { MessageList } from "../components/MessageList";
 import { useSocket } from "../context/SocketProvider";
 import classes from "./page.module.css";
 
 const NAME_KEY = "chat-username";
 
 export default function Page() {
-  const { sendMessage, messages, connected } = useSocket();
-  const [username, setUsername] = useState("");
-  const [nameDraft, setNameDraft] = useState("");
-  const [text, setText] = useState("");
-  const [error, setError] = useState("");
-  const [sending, setSending] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const { sendMessage, messages, connected, history, retryHistory } = useSocket();
+  // null until the stored name is read, so a returning user never sees the join form flash.
+  const [username, setUsername] = useState<string | null>(null);
+  const [previousName, setPreviousName] = useState("");
 
   useEffect(() => {
+    let stored = "";
     try {
-      setUsername(localStorage.getItem(NAME_KEY) ?? "");
+      stored = localStorage.getItem(NAME_KEY) ?? "";
     } catch {
       // storage is blocked: the user just types the name again
     }
+    setUsername(stored);
   }, []);
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [messages, username]);
-
   const saveName = (name: string) => {
+    setPreviousName(username ?? "");
     setUsername(name);
     try {
       localStorage.setItem(NAME_KEY, name);
@@ -35,81 +36,42 @@ export default function Page() {
     }
   };
 
-  const join = (e: FormEvent) => {
-    e.preventDefault();
-    if (nameDraft.trim()) saveName(nameDraft.trim());
-  };
-
-  const send = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!text.trim() || sending) return;
-    setSending(true);
-    const problem = await sendMessage(username, text);
-    setSending(false);
-    setError(problem ?? "");
-    if (!problem) setText("");
-  };
+  const status = connected ? "Connected" : history === "loading" ? "Connecting" : "Reconnecting";
 
   return (
     <main className={classes.chat}>
       <header className={classes.header}>
-        <h1>Scalable Chat</h1>
-        <span className={connected ? classes.online : classes.offline}>
-          {connected ? "Connected" : "Connecting..."}
-        </span>
+        <div className={classes.title}>
+          <h1>Scalable Chat</h1>
+          <p role="status" className={connected ? classes.online : classes.offline}>
+            {status}
+          </p>
+        </div>
+        {username && (
+          <Button variant="quiet" className={classes.identity} onClick={() => saveName("")}>
+            <span>{username}</span>
+            Change
+          </Button>
+        )}
       </header>
 
-      {!username ? (
-        <form onSubmit={join} className={classes.join}>
-          <label htmlFor="name">Choose a username</label>
-          <input
-            id="name"
-            value={nameDraft}
-            onChange={(e) => setNameDraft(e.target.value)}
-            maxLength={30}
-            autoFocus
-          />
-          <button type="submit">Join</button>
-        </form>
+      {username === null ? null : username === "" ? (
+        <JoinForm initialName={previousName} onJoin={saveName} />
       ) : (
         <>
-          <ul className={classes.messages}>
-            {messages.length === 0 && <li className={classes.empty}>No messages yet. Say hello!</li>}
-            {messages.map((m) => (
-              <li key={m.id} className={m.username === username ? classes.own : classes.message}>
-                <small>
-                  {m.username} ·{" "}
-                  {new Date(m.createdAt).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </small>
-                <p>{m.text}</p>
-              </li>
-            ))}
-            <div ref={bottomRef} />
-          </ul>
-          {error && (
-            <p role="alert" className={classes.error}>
-              {error}
-            </p>
+          {history === "loading" && messages.length === 0 ? (
+            <HistorySkeleton />
+          ) : (
+            <>
+              {history === "error" && <HistoryError onRetry={retryHistory} />}
+              <MessageList
+                messages={messages}
+                username={username}
+                showEmpty={history === "ready"}
+              />
+            </>
           )}
-          <form onSubmit={send} className={classes.composer}>
-            <input
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Message..."
-              aria-label="Message"
-              maxLength={1000}
-              autoFocus
-            />
-            <button type="submit" disabled={!connected || sending || !text.trim()}>
-              Send
-            </button>
-          </form>
-          <button className={classes.rename} onClick={() => saveName("")}>
-            Chatting as {username} (change)
-          </button>
+          <Composer connected={connected} onSend={(text) => sendMessage(username, text)} />
         </>
       )}
     </main>
