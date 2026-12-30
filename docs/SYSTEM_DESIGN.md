@@ -10,7 +10,7 @@ message straight to the database also ties chat speed to database health.
 
 ```mermaid
 flowchart LR
-  B[Browser] --> P[nginx proxy]
+  B[Browser] --> P[Caddy proxy]
   P -->|pages| W[Next.js web]
   P -->|WebSocket| S[Chat servers x N]
   S <-->|publish / subscribe| R[(Redis)]
@@ -21,7 +21,7 @@ flowchart LR
 
 | Part | Job |
 | --- | --- |
-| nginx | One public address. Spreads connections over the server copies. |
+| Caddy | One public address. Spreads connections over the server copies. |
 | Next.js | Serves the chat page. |
 | Chat server | Holds WebSocket connections, checks input, and saves messages. |
 | Redis pub/sub | Copies each message to every server. Stores nothing. |

@@ -1,0 +1,16 @@
+# Plain HTTP on port 80. HTTPS is handled in front of this (Traefik on Dokploy).
+:80 {
+	@chat path /socket.io/* /health
+
+	reverse_proxy @chat {
+		# Looks the name up again every 10s, so every `server` replica is used.
+		# Unique aliases avoid clashes on Dokploy's shared network.
+		dynamic a relaychat-server 8000 {
+			refresh 10s
+			versions ipv4
+		}
+		lb_policy round_robin
+	}
+
+	reverse_proxy relaychat-web:3000
+}

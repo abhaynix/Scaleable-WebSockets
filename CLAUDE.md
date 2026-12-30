@@ -43,6 +43,6 @@ node scripts/smoke-test.mjs               # stops and starts Postgres; never run
 - Treat all socket payloads as `unknown` and validate them.
 - Schema changes need a new Prisma migration; never edit an applied one.
 - The web app is same-origin in production. Do not hardcode a server URL.
-- nginx reaches the apps by the aliases `relaychat-web` and `relaychat-server`. Plain names
+- Caddy (`docker/Caddyfile`) reaches the apps by the aliases `relaychat-web` and `relaychat-server`. Plain names
   can collide with other apps on Dokploy's shared network.
 - The client and server both use the `websocket` transport only.
