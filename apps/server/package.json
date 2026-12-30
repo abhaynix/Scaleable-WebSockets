@@ -3,9 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "start": "node dist/index",
-    "build": "tsc -p .",
-    "dev": "tsc-watch --onSuccess \"node dist/index.js\""
+    "start": "node dist/index.js",
+    "build": "prisma generate && tsc -p .",
+    "dev": "prisma generate && tsc-watch --onSuccess \"node --env-file=.env dist/index.js\"",
+    "test": "tsc -p . && node --test dist/message.test.js",
+    "migrate": "prisma migrate deploy"
   },
   "devDependencies": {
     "@types/node": "^20.10.4",

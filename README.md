@@ -1,81 +1,66 @@
-# Turborepo starter
+# Scalable Chat
 
-This is an official starter Turborepo.
+A real-time chat app that runs on several server copies at once.
 
-## Using this example
+**Stack:** Next.js, Socket.IO, Node.js, Redis, Kafka, PostgreSQL (Prisma), Docker.
 
-Run the following command:
+How it works: [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md)
+
+## Features
+
+- Real-time messages across all server copies
+- Usernames and chat history (last 50 messages)
+- Messages are queued in Kafka, so a short database outage does not lose them
+- Input validation and rate limiting
+- Health check and graceful shutdown
+
+There is **no login**. Anyone who can open the site can read the history and use any name.
+
+## Run with Docker
+
+Needs Docker with Compose, and about 2 GB of free memory.
 
 ```sh
-npx create-turbo@latest
+cp .env.example .env      # then set POSTGRES_PASSWORD
+docker compose up -d --build
 ```
 
-## What's inside?
+Open http://localhost:3000. Run more chat servers with `SERVER_REPLICAS=3`.
 
-This Turborepo includes the following packages/apps:
+## Deploy on Dokploy
 
-### Apps and Packages
+1. Create a **Compose** service and connect this repository. Compose path: `docker-compose.yml`.
+2. In **Environment**, set `POSTGRES_PASSWORD` (generate with `openssl rand -hex 24`).
+   Set `APP_PORT` to a free port if 3000 is taken on the server.
+3. In **Domains**, add your domain for the `proxy` service, container port `80`, with HTTPS on.
+4. Deploy.
 
-- `docs`: a [Next.js](https://nextjs.org/) app
-- `web`: another [Next.js](https://nextjs.org/) app
-- `@repo/ui`: a stub React component library shared by both `web` and `docs` applications
-- `@repo/eslint-config`: `eslint` configurations (includes `eslint-config-next` and `eslint-config-prettier`)
-- `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
+Notes:
 
-Each package/app is 100% [TypeScript](https://www.typescriptlang.org/).
+- Postgres stores the password when its volume is first created. Changing
+  `POSTGRES_PASSWORD` later causes error `P1000`. Change it inside Postgres too.
+- `APP_PORT` is also opened on the server itself, without HTTPS. Block it in your firewall.
 
-### Utilities
+## Local development
 
-This Turborepo has some additional tools already setup for you:
+Needs Node.js 20.6+ and Yarn 1.
 
-- [TypeScript](https://www.typescriptlang.org/) for static type checking
-- [ESLint](https://eslint.org/) for code linting
-- [Prettier](https://prettier.io) for code formatting
-
-### Build
-
-To build all apps and packages, run the following command:
-
-```
-cd my-turborepo
-pnpm build
+```sh
+yarn install
+docker compose -f docker-compose.dev.yml up -d
+cp apps/server/.env.example apps/server/.env
+(cd apps/server && yarn prisma migrate deploy)
+yarn dev
 ```
 
-### Develop
+Web: http://localhost:3000. Server: http://localhost:8000/health.
 
-To develop all apps and packages, run the following command:
+## Tests
 
-```
-cd my-turborepo
-pnpm dev
-```
-
-### Remote Caching
-
-Turborepo can use a technique known as [Remote Caching](https://turbo.build/repo/docs/core-concepts/remote-caching) to share cache artifacts across machines, enabling you to share build caches with your team and CI/CD pipelines.
-
-By default, Turborepo will cache locally. To enable Remote Caching you will need an account with Vercel. If you don't have an account you can [create one](https://vercel.com/signup), then enter the following commands:
-
-```
-cd my-turborepo
-npx turbo login
+```sh
+yarn test                      # unit tests
+node scripts/smoke-test.mjs    # end to end, with the Docker stack running
 ```
 
-This will authenticate the Turborepo CLI with your [Vercel account](https://vercel.com/docs/concepts/personal-accounts/overview).
-
-Next, you can link your Turborepo to your Remote Cache by running the following command from the root of your Turborepo:
-
-```
-npx turbo link
-```
-
-## Useful Links
-
-Learn more about the power of Turborepo:
-
-- [Tasks](https://turbo.build/repo/docs/core-concepts/monorepos/running-tasks)
-- [Caching](https://turbo.build/repo/docs/core-concepts/caching)
-- [Remote Caching](https://turbo.build/repo/docs/core-concepts/remote-caching)
-- [Filtering](https://turbo.build/repo/docs/core-concepts/monorepos/filtering)
-- [Configuration Options](https://turbo.build/repo/docs/reference/configuration)
-- [CLI Usage](https://turbo.build/repo/docs/reference/command-line-reference)
+The smoke test stops and restarts Postgres, so do not run it against a live deployment.
+GitHub Actions runs both on every pull request.

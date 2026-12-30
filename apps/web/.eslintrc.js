@@ -6,4 +6,6 @@ module.exports = {
   parserOptions: {
     project: true,
   },
+  // The base rule wrongly reports parameter names in TypeScript types.
+  rules: { "no-unused-vars": "off" },
 };

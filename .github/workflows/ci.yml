@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      POSTGRES_PASSWORD: ci-only-password
+      SERVER_REPLICAS: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+      - run: yarn install --frozen-lockfile
+      - run: yarn test
+      - name: Lint and type-check the web app
+        run: yarn workspace web lint && cd apps/web && npx tsc --noEmit
+      - name: Start the Docker stack
+        run: docker compose up -d --build --wait --wait-timeout 300
+      - name: Smoke test
+        run: node scripts/smoke-test.mjs
+      - name: Logs on failure
+        if: failure()
+        run: docker compose ps -a && docker compose logs --tail 200

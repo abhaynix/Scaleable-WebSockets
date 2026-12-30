@@ -1,55 +1,69 @@
-import { Server } from "socket.io";
-import Redis from "ioredis";
-import prismaClient from "./prisma";
+import { Server, type Socket } from "socket.io";
+import { createMessage, type ChatMessage } from "../message";
+import { createRateLimiter } from "../rate-limit";
 import { produceMessage } from "./kafka";
+import { recentMessages } from "./prisma";
+import { pub, sub } from "./redis";
 
-const pub = new Redis({
-  host: "",
-  port: 0,
-  username: "default",
-  password: "",
-});
+const CHANNEL = "MESSAGES";
 
-const sub = new Redis({
-  host: "",
-  port: 0,
-  username: "",
-  password: "",
-});
+type SendReply = { ok: true } | { ok: false; error: string };
+type HistoryReply = { ok: true; messages: ChatMessage[] } | { ok: false; error: string };
 
 class SocketService {
-  private _io: Server;
+  private _io = new Server({
+    transports: ["websocket"], // no sticky sessions needed behind a load balancer
+    maxHttpBufferSize: 16 * 1024,
+    serveClient: false,
+  });
 
-  constructor() {
-    console.log("Init Socket Service...");
-    this._io = new Server({
-      cors: {
-        allowedHeaders: ["*"],
-        origin: "*",
-      },
+  public async initListeners() {
+    sub.on("message", (channel, message) => {
+      if (channel !== CHANNEL) return;
+      // Only deliver to this server's clients. Saving is done by the sending server.
+      this._io.emit("message", message);
     });
-    sub.subscribe("MESSAGES");
+    await sub.subscribe(CHANNEL);
+
+    this._io.on("connection", (socket) => this.handleSocket(socket));
   }
 
-  public initListeners() {
-    const io = this.io;
-    console.log("Init Socket Listeners...");
+  private handleSocket(socket: Socket) {
+    const allowMessage = createRateLimiter(10, 5000);
+    const allowHistory = createRateLimiter(5, 10000);
 
-    io.on("connect", (socket) => {
-      console.log(`New Socket Connected`, socket.id);
-      socket.on("event:message", async ({ message }: { message: string }) => {
-        console.log("New Message Rec.", message);
-        // publish this message to redis
-        await pub.publish("MESSAGES", JSON.stringify({ message }));
-      });
+    socket.on("event:message", async (payload: unknown, ack?: unknown) => {
+      const reply = (r: SendReply) => typeof ack === "function" && ack(r);
+
+      if (!allowMessage()) return reply({ ok: false, error: "You are sending too fast" });
+      const message = createMessage(payload);
+      if (typeof message === "string") return reply({ ok: false, error: message });
+
+      try {
+        await produceMessage(message); // first make sure it will be saved
+      } catch (err) {
+        console.error("Kafka produce failed:", err);
+        return reply({ ok: false, error: "Could not send, please try again" });
+      }
+
+      try {
+        await pub.publish(CHANNEL, JSON.stringify(message));
+      } catch (err) {
+        console.error("Redis publish failed (message is still saved):", err);
+      }
+      reply({ ok: true });
     });
 
-    sub.on("message", async (channel, message) => {
-      if (channel === "MESSAGES") {
-        console.log("new message from redis", message);
-        io.emit("message", message);
-        await produceMessage(message);
-        console.log("Message Produced to Kafka Broker");
+    socket.on("event:history", async (ack?: unknown) => {
+      if (typeof ack !== "function") return;
+      const reply = (r: HistoryReply) => ack(r);
+
+      if (!allowHistory()) return reply({ ok: false, error: "Too many requests" });
+      try {
+        reply({ ok: true, messages: await recentMessages() });
+      } catch (err) {
+        console.error("History query failed:", err);
+        reply({ ok: false, error: "Could not load history" });
       }
     });
   }
