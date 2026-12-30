@@ -1,60 +1,92 @@
 "use client";
-import React, { useCallback, useContext, useEffect, useState } from "react";
+import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { io, Socket } from "socket.io-client";
 
-interface SocketProviderProps {
-  children?: React.ReactNode;
+export interface ChatMessage {
+  id: string;
+  username: string;
+  text: string;
+  createdAt: string;
 }
 
 interface ISocketContext {
-  sendMessage: (msg: string) => any;
-  messages: string[];
+  /** Resolves to an error text, or null when the message was accepted. */
+  sendMessage: (username: string, text: string) => Promise<string | null>;
+  messages: ChatMessage[];
+  connected: boolean;
 }
+
+// Empty in production: the browser connects to the same domain through the proxy.
+const SOCKET_URL =
+  process.env.NEXT_PUBLIC_SOCKET_URL ||
+  (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
 
 const SocketContext = React.createContext<ISocketContext | null>(null);
 
 export const useSocket = () => {
   const state = useContext(SocketContext);
-  if (!state) throw new Error(`state is undefined`);
-
+  if (!state) throw new Error("useSocket must be used inside SocketProvider");
   return state;
 };
 
-export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
-  const [socket, setSocket] = useState<Socket>();
-  const [messages, setMessages] = useState<string[]>([]);
+// History and live messages can overlap, so merge them by id.
+function merge(current: ChatMessage[], incoming: ChatMessage[]) {
+  const byId = new Map(current.map((m) => [m.id, m]));
+  incoming.forEach((m) => byId.set(m.id, m));
+  return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(-500);
+}
 
-  const sendMessage: ISocketContext["sendMessage"] = useCallback(
-    (msg) => {
-      console.log("Send Message", msg);
-      if (socket) {
-        socket.emit("event:message", { message: msg });
-      }
-    },
-    [socket]
-  );
-
-  const onMessageRec = useCallback((msg: string) => {
-    console.log("From Server Msg Rec", msg);
-    const { message } = JSON.parse(msg) as { message: string };
-    setMessages((prev) => [...prev, message]);
-  }, []);
+export const SocketProvider = ({ children }: { children: React.ReactNode }) => {
+  const socketRef = useRef<Socket | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [connected, setConnected] = useState(false);
 
   useEffect(() => {
-    const _socket = io("http://localhost:8000");
-    _socket.on("message", onMessageRec);
+    const options = { transports: ["websocket"] };
+    const socket = SOCKET_URL ? io(SOCKET_URL, options) : io(options);
+    socketRef.current = socket;
 
-    setSocket(_socket);
+    // Runs on every (re)connect, so messages missed while offline are loaded.
+    socket.on("connect", () => {
+      setConnected(true);
+      socket.emit("event:history", (res: { ok: boolean; messages?: ChatMessage[] }) => {
+        if (res.ok && res.messages) {
+          const history = res.messages;
+          setMessages((prev) => merge(prev, history));
+        }
+      });
+    });
+    socket.on("disconnect", () => setConnected(false));
+    socket.on("message", (raw: string) => {
+      const message = JSON.parse(raw) as ChatMessage;
+      setMessages((prev) => merge(prev, [message]));
+    });
 
     return () => {
-      _socket.off("message", onMessageRec);
-      _socket.disconnect();
-      setSocket(undefined);
+      socket.removeAllListeners();
+      socket.disconnect();
+      socketRef.current = null;
     };
   }, []);
 
+  const sendMessage = useCallback<ISocketContext["sendMessage"]>(async (username, text) => {
+    const socket = socketRef.current;
+    if (!socket?.connected) return "Not connected";
+    try {
+      const res = (await socket
+        .timeout(10000)
+        .emitWithAck("event:message", { username, message: text })) as {
+        ok: boolean;
+        error?: string;
+      };
+      return res.ok ? null : res.error ?? "Could not send";
+    } catch {
+      return "The server did not answer";
+    }
+  }, []);
+
   return (
-    <SocketContext.Provider value={{ sendMessage, messages }}>
+    <SocketContext.Provider value={{ sendMessage, messages, connected }}>
       {children}
     </SocketContext.Provider>
   );

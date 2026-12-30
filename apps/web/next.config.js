@@ -1,4 +1,10 @@
+const path = require("path");
+
 /** @type {import('next').NextConfig} */
 module.exports = {
-  transpilePackages: ["@repo/ui"],
+  output: "standalone",
+  experimental: {
+    // monorepo: trace dependencies from the repository root
+    outputFileTracingRoot: path.join(__dirname, "../../"),
+  },
 };

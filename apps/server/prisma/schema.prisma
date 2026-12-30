@@ -11,9 +11,11 @@ datasource db {
 }
 
 model Message {
-  id String @id @default(uuid())
-  text String
+  id        String   @id @default(uuid())
+  username  String   @default("anonymous")
+  text      String
   createdAt DateTime @default(now()) @map("created_at")
 
+  @@index([createdAt])
   @@map("messages")
 }
